@@ -1,0 +1,49 @@
+name: 'patch-gate'
+description: 'Audit .patch and .diff files before git apply for traversal, symlinks, Trojan Source, secrets, and CI tampering.'
+author: 'sniplayergamer-hash'
+branding:
+  icon: 'shield'
+  color: 'blue'
+
+inputs:
+  patch-file:
+    description: 'Path to the unified .patch or .diff file to audit.'
+    required: true
+  format:
+    description: 'Output format: text, json, md, sarif, or github.'
+    required: false
+    default: 'github'
+  fail-on:
+    description: 'Minimum severity threshold to fail the step: low, medium, high, or critical.'
+    required: false
+    default: 'high'
+  ignore-rules:
+    description: 'Comma-separated rule IDs to ignore (e.g. PG009).'
+    required: false
+    default: ''
+  output-file:
+    description: 'Optional file path to write the rendered report (e.g. patch-gate.sarif).'
+    required: false
+    default: ''
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Run patch-gate audit
+      shell: bash
+      env:
+        PG_ACTION_PATH: ${{ github.action_path }}
+        PG_PATCH_FILE: ${{ inputs.patch-file }}
+        PG_FORMAT: ${{ inputs.format }}
+        PG_FAIL_ON: ${{ inputs.fail-on }}
+        PG_IGNORE_RULES: ${{ inputs.ignore-rules }}
+        PG_OUTPUT_FILE: ${{ inputs.output-file }}
+      run: |
+        ARGS=(audit "$PG_PATCH_FILE" --format "$PG_FORMAT" --fail-on "$PG_FAIL_ON")
+        if [ -n "$PG_IGNORE_RULES" ]; then
+          ARGS+=(--ignore-rule "$PG_IGNORE_RULES")
+        fi
+        if [ -n "$PG_OUTPUT_FILE" ]; then
+          ARGS+=(--output "$PG_OUTPUT_FILE")
+        fi
+        PYTHONPATH="$PG_ACTION_PATH/src" python3 -m patch_gate "${ARGS[@]}"

@@ -1,0 +1,53 @@
+# patch-gate
+
+> Zero-dependency Python 3.10+ CLI, library, and GitHub Action that audits unified `.patch` and `.diff` files before `git apply` for path traversal, symlink-chain escapes (CVE-2023-23946), binary patch smuggling, Trojan Source BiDi / invisible Unicode, CI/control-plane tampering, npm/Python build hooks, secrets, and structural hunk tampering.
+
+## Repository
+- GitHub: https://github.com/sniplayergamer-hash/patch-gate
+- License: MIT
+- Runtime: Python >= 3.10 (standard library only, zero third-party dependencies)
+
+## Verified Installation
+```bash
+pip install git+https://github.com/sniplayergamer-hash/patch-gate.git
+```
+
+## Core CLI Commands
+- `patch-gate audit <file|->` — Audit a unified/Git patch file or stdin.
+  - `--format {text,json,md,sarif,github}` (default: `text`)
+  - `--fail-on {low,medium,high,critical}` (default: `high`)
+  - `--ignore-rule PG009` (repeatable or comma-separated)
+  - `--allow-path "src/*"` (repeatable POSIX glob)
+  - `--max-files N`, `--max-added-lines N`, `--max-deleted-files N`, `--max-bytes N`, `--max-lines N`
+  - `--output FILE`, `--quiet`
+- `patch-gate rules` — List all 12 built-in rules (`PG001`–`PG012`).
+- Exit codes: `0` (pass), `1` (findings >= `--fail-on`), `2` (usage/IO/DoS limit error).
+
+## Python API
+- `from patch_gate import audit_patch_text, audit_patch_file, parse_patch, format_result, AuditConfig, Severity`
+
+## Built-in Rules
+- `PG001` (CRITICAL): Path traversal (`..`), absolute POSIX, Windows drive/UNC, NUL/control chars.
+- `PG002` (CRITICAL): `.git/` internal metadata writes (`.git/config`, `.git/hooks`, case/dot variants).
+- `PG003` (CRITICAL/HIGH): Symlink creation (`mode 120000`), multi-hop escaping symlink chains, and CVE-2023-23946 symlink-chain writes.
+- `PG004` (HIGH): Opaque binary patches (`GIT binary patch`, `Binary files ... differ`).
+- `PG005` (CRITICAL): Trojan Source BiDi control characters in added lines or file paths.
+- `PG006` (HIGH): Invisible zero-width characters and Unicode Tag block (`U+E0000`–`U+E007F`).
+- `PG007` (HIGH): CI/build/control-plane tampering (`.github/workflows/`, `.gitmodules`, `.gitattributes`, `Makefile`, `.vscode/tasks.json`, `Dockerfile`, `setup.py`).
+- `PG008` (HIGH): `package.json` lifecycle scripts (`preinstall`/`postinstall`/`prepare` etc.), `pyproject.toml` `build-backend`, `setup.cfg` `cmdclass`.
+- `PG009` (MEDIUM/HIGH): Executable permissions (`100755`, etc.) and setuid/setgid mode bits (`HIGH`).
+- `PG010` (HIGH): High-confidence secrets and PEM private key headers in added lines (redacted in output).
+- `PG011` (HIGH): Structural tampering (header path mismatch, hunk line-count mismatch, orphan hunks, duplicate file sections).
+- `PG012` (MEDIUM): Blast-radius limits and `--allow-path` policy enforcement.
+
+## Key Files
+- `src/patch_gate/parser.py` — Safe unified/Git diff parser with CRLF/LF strict splitting and byte/line DoS limits.
+- `src/patch_gate/rules.py` — 12 deterministic security and integrity rules (`PG001`–`PG012`).
+- `src/patch_gate/formatters.py` — Terminal-safe text, JSON, Markdown, SARIF 2.1.0, and GitHub Actions formatters.
+- `src/patch_gate/cli.py` — `argparse` CLI with bounded stdin reading.
+- `action.yml` — Composite GitHub Action.
+- `tests/` — Zero-dependency `unittest` suite (`PYTHONPATH=src python3 -W error -m unittest discover -s tests -v`).
+
+## Security & Scope Boundaries
+- Offline static patch auditor: never applies patches, never executes external commands, never makes network requests, and never inspects pre-existing symlinks on disk.
+- Not a replacement for full AST SAST or dependency vulnerability scanners.
